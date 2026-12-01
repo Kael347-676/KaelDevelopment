@@ -1,2 +1,33 @@
-# KaelDevelopment
-BloxBridge Studio — Roblox Asset Licensing &amp; Saweria-to-Roblox Live Notification Bridge
+# BloxBridge Studio — Sistem Lisensi Asset Roblox & Saweria Bridge
+
+Web dashboard full-stack (Next.js App Router) untuk:
+1. **Manajemen Lisensi Asset Roblox** — generate license key (`BLX-XXXX-XXXX-XXXX`), kunci ke `UniverseId` / `PlaceId` / `CreatorId`, atur masa berlaku (Lifetime / Expired), suspend / revoke, dan log verifikasi real-time untuk mendeteksi kebocoran asset.
+2. **Penghubung Donasi Saweria → Map Roblox** — menerima Webhook Saweria dan mengirim notifikasi donasi langsung ke dalam map Roblox menggunakan **Roblox Open Cloud MessagingService (Realtime)** dan/atau **Polling HttpService**, lengkap dengan UI animasi notifikasi untuk player.
+
+## Menjalankan Secara Lokal
+
+```bash
+npm install
+npm run dev
+```
+
+Buka `http://localhost:3000` (password default lokal: `admin123`).
+
+## Deploy ke Vercel (Gratis, Otomatis dari GitHub)
+
+1. Buka [vercel.com](https://vercel.com) → **Add New Project** → pilih repository GitHub ini.
+2. Tambahkan **Environment Variables**:
+   - `ADMIN_PASSWORD`: password admin dashboard kamu
+   - `SESSION_SECRET`: string acak minimal 32 karakter
+3. Klik **Deploy**.
+4. Agar data lisensi & bridge tersimpan permanen, buka project di Vercel → tab **Storage** → **Create Database** → pilih **Upstash Redis** (Free Tier) → hubungkan ke project, lalu klik **Redeploy**. Aplikasi otomatis mendeteksi `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`.
+
+## API Endpoints
+
+- `POST /api/license/verify` — Verifikasi lisensi dari Roblox Script (`HttpService`)
+- `POST /api/saweria/webhook/:bridgeId` — URL Webhook yang dipasang di **Saweria → Integration → Webhook**
+- `GET /api/saweria/poll/:bridgeId?since=<ms>&token=<pollToken>` — Endpoint polling donasi untuk Roblox Server Script
+
+## Script Roblox Studio
+
+Buka tab **Script Luau** di dashboard untuk menyalin script yang otomatis terisi domain, license key, dan bridge token kamu, atau lihat template di folder `roblox-scripts/`.
