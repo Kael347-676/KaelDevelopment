@@ -1,44 +1,121 @@
+export type InvalidLicenseAction = "kick" | "destroy" | "kick_and_destroy";
+
 export interface LicenseScriptOptions {
   baseUrl: string;
   assetCode: string;
   assetName: string;
   allowInStudio?: boolean;
+  actionOnInvalid?: InvalidLicenseAction;
+  kickMessage?: string;
+  recheckIntervalSec?: number;
+}
+
+function escapeLuaString(str: string): string {
+  return str
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\r?\n/g, "\\n");
 }
 
 export function generateLicenseValidatorLuau(opts: LicenseScriptOptions): string {
   const baseUrl = opts.baseUrl.replace(/\/$/, "");
   const allowStudio = opts.allowInStudio ?? true;
   const assetCode = (opts.assetCode || "saweria-system").trim().toLowerCase();
+  const action = opts.actionOnInvalid || "kick";
+  const kickMsg = escapeLuaString(
+    (
+      opts.kickMessage ||
+      "Map ini menggunakan sistem/asset KaelDevelopment tanpa lisensi resmi! Hubungi owner map."
+    ).trim()
+  );
+  const recheckSec = Math.max(0, opts.recheckIntervalSec ?? 300);
 
   return `--[[
-  BloxBridge Universal License Validator (TANPA LICENSE KEY!)
+  BloxBridge Universal License Guard — AUTO-KICK (TANPA LICENSE KEY!)
   Asset: ${opts.assetName || "My Roblox Asset"}
   Kode Produk: ${assetCode}
 
+  Cara pasang (Plug & Play):
+  1. Buat Script (BUKAN LocalScript) di ServerScriptService bernama "LicenseGuard"
+  2. Tempel seluruh kode ini ke dalamnya
+  3. Aktifkan Game Settings -> Security -> Allow HTTP Requests = ON
+
   Cara kerja:
-  - Script ini UNIVERSAL (sama untuk semua pembeli, tidak perlu ganti key per pembeli!)
-  - Otomatis mengecek Akun Roblox pemilik map (game.CreatorId & game.CreatorType)
-  - Jika map ada di dalam Community/Group, server otomatis mengecek apakah
-    OWNER Community tersebut adalah akun pembeli yang terdaftar di dashboard!
-  - Letakkan sebagai ModuleScript di ServerScriptService bernama "LicenseValidator"
-  - Pastikan Game Settings -> Security -> Allow HTTP Requests = ON
+  - Script ini UNIVERSAL (sama untuk semua pembeli, tidak perlu ganti key)
+  - Saat map yang sudah di-PUBLISH menyala, otomatis cek Akun Roblox pemilik map
+    (termasuk otomatis cek Owner Community/Group jika map berada di Community!)
+  - Jika tidak punya lisensi / lisensi dicabut -> otomatis KICK semua player yang masuk!
 ]]
 
 local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local CONFIG = {
 	VERIFY_URL = "${baseUrl}/api/license/verify",
-	ASSET_CODE = "${assetCode}", -- Samakan dengan Kode Produk di dashboard (atau "all" di dashboard untuk semua asset)
-	ALLOW_IN_STUDIO = ${allowStudio ? "true" : "false"},
-	FAIL_OPEN_ON_NETWORK_ERROR = false, -- Ubah ke true jika tidak ingin mematikan asset saat server web down
+	ASSET_CODE = "${assetCode}", -- Samakan dengan Kode Produk di dashboard
+	ALLOW_IN_STUDIO = ${allowStudio ? "true" : "false"}, -- true = tidak nge-kick saat edit/tes di Roblox Studio
+	ACTION_ON_INVALID = "${action}", -- "kick" | "destroy" | "kick_and_destroy"
+	KICK_MESSAGE = "${kickMsg}",
+	TARGET_FOLDER_TO_DESTROY = "", -- Opsional (untuk mode destroy): nama folder/model di Workspace atau ServerScriptService
+	RECHECK_INTERVAL_SECONDS = ${recheckSec}, -- Cek ulang berkala (0 = cek sekali saat server start)
+	FAIL_OPEN_ON_NETWORK_ERROR = false, -- false = tetap kunci jika HTTP Requests dimatikan
 }
 
-local LicenseValidator = {}
+local isLicensed: boolean? = nil
+local denyReason = "Akun Roblox pemilik map belum terdaftar lisensi."
 
-function LicenseValidator.Verify(): (boolean, string)
+local function kickPlayer(player: Player)
+	local fullMsg = CONFIG.KICK_MESSAGE
+	if denyReason ~= "" then
+		fullMsg ..= "\\n\\n[Detail] " .. denyReason
+	end
+	pcall(function()
+		player:Kick(fullMsg)
+	end)
+end
+
+local function destroyProtectedAsset()
+	if CONFIG.TARGET_FOLDER_TO_DESTROY == "" then
+		return
+	end
+	for _, container in ipairs({ workspace, game:GetService("ServerScriptService"), game:GetService("ReplicatedStorage") }) do
+		local target = container:FindFirstChild(CONFIG.TARGET_FOLDER_TO_DESTROY)
+		if target then
+			pcall(function()
+				target:Destroy()
+			end)
+		end
+	end
+end
+
+local function enforceInvalidLicense(reason: string)
+	isLicensed = false
+	denyReason = reason
+	warn("[LicenseGuard] LISENSI TIDAK VALID:", reason)
+
+	if CONFIG.ACTION_ON_INVALID == "destroy" or CONFIG.ACTION_ON_INVALID == "kick_and_destroy" then
+		destroyProtectedAsset()
+	end
+
+	if CONFIG.ACTION_ON_INVALID == "kick" or CONFIG.ACTION_ON_INVALID == "kick_and_destroy" then
+		for _, player in ipairs(Players:GetPlayers()) do
+			kickPlayer(player)
+		end
+	end
+end
+
+-- Setiap player baru yang masuk saat map tidak berlisensi langsung di-kick
+Players.PlayerAdded:Connect(function(player)
+	if isLicensed == false and (CONFIG.ACTION_ON_INVALID == "kick" or CONFIG.ACTION_ON_INVALID == "kick_and_destroy") then
+		kickPlayer(player)
+	end
+end)
+
+local function verifyLicense(): (boolean, string)
 	if CONFIG.ALLOW_IN_STUDIO and RunService:IsStudio() then
-		warn("[BloxBridge License] Mode Studio terdeteksi — melewati pengecekan ketat.")
+		print("[LicenseGuard] Mode Studio aktif — melewati auto-kick.")
+		isLicensed = true
 		return true, "Studio Bypass"
 	end
 
@@ -65,11 +142,14 @@ function LicenseValidator.Verify(): (boolean, string)
 	end)
 
 	if not ok then
-		warn("[BloxBridge License] Gagal menghubungi server lisensi:", response)
+		local errMsg = "Gagal menghubungi server lisensi (pastikan Allow HTTP Requests = ON)"
 		if CONFIG.FAIL_OPEN_ON_NETWORK_ERROR then
+			warn("[LicenseGuard] Fail-open aktif:", response)
+			isLicensed = true
 			return true, "Network Fail-Open"
 		end
-		return false, "Gagal menghubungi server lisensi (pastikan Allow HTTP Requests aktif)"
+		enforceInvalidLicense(errMsg)
+		return false, errMsg
 	end
 
 	local decodeOk, data = pcall(function()
@@ -77,29 +157,37 @@ function LicenseValidator.Verify(): (boolean, string)
 	end)
 
 	if not decodeOk or type(data) ~= "table" then
-		return false, "Respons server lisensi tidak valid"
+		local errMsg = "Respons server lisensi tidak valid"
+		enforceInvalidLicense(errMsg)
+		return false, errMsg
 	end
 
 	if data.valid == true then
-		print(("[BloxBridge License] VALID — %s (%s)"):format(
+		isLicensed = true
+		print(("[LicenseGuard] LISENSI VALID — %s (%s)"):format(
 			tostring(data.assetName or CONFIG.ASSET_CODE),
 			tostring(data.reason or "OK")
 		))
 		return true, tostring(data.reason or "Valid")
 	end
 
-	warn("[BloxBridge License] LISENSI DITOLAK:", tostring(data.reason or "Akun tidak terdaftar"))
-	return false, tostring(data.reason or "Akun Roblox tidak memiliki lisensi asset ini")
+	local reason = tostring(data.reason or "Akun Roblox ini tidak memiliki lisensi resmi.")
+	enforceInvalidLicense(reason)
+	return false, reason
 end
 
--- Contoh pemakaian di Script utama asset kamu:
--- local LicenseValidator = require(game.ServerScriptService:WaitForChild("LicenseValidator"))
--- local isValid, reason = LicenseValidator.Verify()
--- if not isValid then
---     error("[Asset Terkunci] " .. reason)
--- end
+-- Jalankan pengecekan langsung saat server map menyala
+task.spawn(function()
+	verifyLicense()
 
-return LicenseValidator
+	-- Cek ulang berkala: jika lisensi dicabut di dashboard saat map berjalan, server langsung kick!
+	if CONFIG.RECHECK_INTERVAL_SECONDS > 0 then
+		while true do
+			task.wait(CONFIG.RECHECK_INTERVAL_SECONDS)
+			verifyLicense()
+		end
+	end
+end)
 `;
 }
 

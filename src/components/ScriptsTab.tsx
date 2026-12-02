@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Check, FileCode2, Sparkles, BookOpen } from "lucide-react";
+import { Copy, Check, FileCode2, Sparkles, BookOpen, ShieldAlert } from "lucide-react";
 import {
   generateLicenseValidatorLuau,
   generateSaweriaClientUILuau,
   generateSaweriaServerLuau,
+  type InvalidLicenseAction,
 } from "@/lib/luau-templates";
 import type { PublicBridge } from "@/lib/storage";
 import type { AssetLicense } from "@/lib/types";
@@ -34,6 +35,12 @@ export function ScriptsTab({
     "license" | "saweria_server" | "saweria_client"
   >("license");
   const [allowInStudio, setAllowInStudio] = useState(true);
+  const [actionOnInvalid, setActionOnInvalid] =
+    useState<InvalidLicenseAction>("kick");
+  const [kickMessage, setKickMessage] = useState(
+    "Map ini menggunakan sistem/asset KaelDevelopment tanpa lisensi resmi! Hubungi owner map."
+  );
+  const [recheckIntervalSec, setRecheckIntervalSec] = useState(300);
   const [copied, setCopied] = useState(false);
 
   const selectedLicense =
@@ -52,6 +59,9 @@ export function ScriptsTab({
     assetCode: selectedLicense?.assetCode || "saweria-system",
     assetName: selectedLicense?.assetName || "Asset Roblox Saya",
     allowInStudio,
+    actionOnInvalid,
+    kickMessage,
+    recheckIntervalSec,
   });
 
   const saweriaServerCode = generateSaweriaServerLuau({
@@ -75,8 +85,8 @@ export function ScriptsTab({
   const currentMeta =
     activeScript === "license"
       ? {
-          filename: "LicenseValidator.luau (UNIVERSAL — Tanpa Key!)",
-          location: "ServerScriptService → ModuleScript bernama LicenseValidator",
+          filename: "LicenseGuard.server.luau (Auto-Kick & Tanpa Key!)",
+          location: "ServerScriptService → Script bernama LicenseGuard",
         }
       : activeScript === "saweria_server"
       ? {
@@ -102,9 +112,10 @@ export function ScriptsTab({
           Generator Script Luau untuk Roblox Studio
         </h2>
         <p className="text-xs text-slate-400">
-          Script Lisensi sekarang <strong>100% Universal tanpa License Key</strong> —
-          cukup pasang sekali di asset kamu, semua pembeli cukup didaftarkan lewat{" "}
-          <strong>ID Akun Roblox</strong> mereka di dashboard!
+          Script <strong>LicenseGuard</strong> langsung bekerja otomatis (Plug &amp;
+          Play) — cukup taruh sebagai <code>Script</code> di{" "}
+          <code>ServerScriptService</code>. Jika map publish tidak punya lisensi,
+          player yang masuk langsung di-<strong>Kick otomatis</strong>!
         </p>
       </div>
 
@@ -176,8 +187,8 @@ export function ScriptsTab({
               : "border border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800"
           }`}
         >
-          <FileCode2 className="h-4 w-4" />
-          1. License Validator (Universal / Tanpa Key)
+          <ShieldAlert className="h-4 w-4" />
+          1. LicenseGuard Auto-Kick (Universal)
         </button>
         <button
           onClick={() => setActiveScript("saweria_server")}
@@ -203,16 +214,74 @@ export function ScriptsTab({
         </button>
       </div>
 
+      {/* LicenseGuard customization options */}
       {activeScript === "license" && (
-        <label className="inline-flex items-center gap-2 text-xs text-slate-300">
-          <input
-            type="checkbox"
-            checked={allowInStudio}
-            onChange={(e) => setAllowInStudio(e.target.checked)}
-            className="rounded border-slate-700 bg-slate-900"
-          />
-          Izinkan bypass saat testing di Roblox Studio (RunService:IsStudio)
-        </label>
+        <div className="grid gap-4 rounded-2xl border border-indigo-500/25 bg-indigo-500/5 p-4 md:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-indigo-200">
+              Aksi Saat Tidak Punya Lisensi
+            </label>
+            <select
+              value={actionOnInvalid}
+              onChange={(e) =>
+                setActionOnInvalid(e.target.value as InvalidLicenseAction)
+              }
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+            >
+              <option value="kick">Auto-Kick Player (Default)</option>
+              <option value="kick_and_destroy">Auto-Kick + Hapus Asset</option>
+              <option value="destroy">Hapus/Matikan Asset saja</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-indigo-200">
+              Cek Ulang Berkala (detik)
+            </label>
+            <input
+              type="number"
+              min={0}
+              step={60}
+              value={recheckIntervalSec}
+              onChange={(e) => setRecheckIntervalSec(Number(e.target.value))}
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white outline-none focus:border-indigo-500"
+            />
+            <p className="mt-1 text-[10px] text-slate-400">
+              300 = tiap 5 menit (jika dicabut saat live, otomatis kick!)
+            </p>
+          </div>
+
+          <div className="flex items-center">
+            <label className="inline-flex items-start gap-2 text-xs text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowInStudio}
+                onChange={(e) => setAllowInStudio(e.target.checked)}
+                className="mt-0.5 rounded border-slate-700 bg-slate-900"
+              />
+              <span>
+                Bypass saat di <strong>Roblox Studio</strong>
+                <span className="block text-[10px] text-slate-400">
+                  Hanya nge-kick saat map sudah di-publish!
+                </span>
+              </span>
+            </label>
+          </div>
+
+          {(actionOnInvalid === "kick" || actionOnInvalid === "kick_and_destroy") && (
+            <div className="md:col-span-3">
+              <label className="mb-1 block text-xs font-semibold text-indigo-200">
+                Pesan Kick yang Tampil ke Player
+              </label>
+              <input
+                type="text"
+                value={kickMessage}
+                onChange={(e) => setKickMessage(e.target.value)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+              />
+            </div>
+          )}
+        </div>
       )}
 
       {/* Code Viewer */}
@@ -260,11 +329,11 @@ export function ScriptsTab({
             → aktifkan <strong className="text-emerald-300">Allow HTTP Requests</strong>.
           </li>
           <li>
-            Untuk <strong>Lisensi Akun Roblox (Tanpa Key)</strong>: masukkan{" "}
-            <code>LicenseValidator</code> sekali saja ke asset yang kamu jual. Setiap ada
-            pembeli baru, kamu cukup tambahkan <strong>User ID / Username Roblox</strong>{" "}
-            mereka di tab <em>Lisensi Asset</em> — semua map pribadi &amp; map Community
-            milik pembeli itu langsung aktif otomatis!
+            Untuk <strong>Auto-Kick Lisensi Akun (Tanpa Key)</strong>: buat{" "}
+            <code>Script</code> baru di <code>ServerScriptService</code> bernama{" "}
+            <code>LicenseGuard</code>, lalu tempel script di atas. Begitu map di-publish
+            oleh akun/Community yang tidak terdaftar di dashboard, semua player yang
+            masuk langsung otomatis di-<strong>Kick</strong>!
           </li>
           <li>
             Untuk <strong>Notifikasi Saweria</strong>: pasang{" "}
