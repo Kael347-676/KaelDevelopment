@@ -78,7 +78,7 @@ export interface StoreData {
 }
 
 export interface StorageInfo {
-  mode: "upstash" | "local-file" | "vercel-tmp";
+  mode: "supabase-pg" | "supabase-rest" | "upstash" | "local-file" | "vercel-tmp";
   persistent: boolean;
   label: string;
 }

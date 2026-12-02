@@ -20,7 +20,7 @@ Buka `http://localhost:3000` (password default lokal: `admin123`).
    - `ADMIN_PASSWORD`: password admin dashboard kamu
    - `SESSION_SECRET`: string acak minimal 32 karakter
 3. Klik **Deploy**.
-4. Agar data lisensi & bridge tersimpan permanen, buka project di Vercel → tab **Storage** → **Create Database** → pilih **Upstash Redis** (Free Tier) → hubungkan ke project, lalu klik **Redeploy**. Aplikasi otomatis mendeteksi `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`.
+4. Agar data lisensi & bridge tersimpan permanen secara **gratis**, sambungkan **Supabase** melalui **Vercel Dashboard → Storage → Supabase** (atau tambahkan `DATABASE_URL` dari proyek Supabase di [supabase.com](https://supabase.com)), lalu klik **Redeploy**. Tabel database (`bloxbridge_store`) akan otomatis dibuat pada request pertama tanpa perlu menjalankan SQL manual!
 
 ## API Endpoints
 

@@ -194,10 +194,11 @@ export function DashboardApp() {
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                 <div>
                   <strong>Mode Penyimpanan Sementara (Vercel /tmp):</strong> Agar data
-                  lisensi & bridge tersimpan permanen di Vercel, buka{" "}
-                  <strong>Vercel Dashboard → Storage → Create Database → Upstash Redis</strong>{" "}
-                  (gratis) dan hubungkan ke project ini. Aplikasi akan otomatis
-                  memakainya!
+                  lisensi & bridge tersimpan permanen secara gratis, sambungkan{" "}
+                  <strong>Supabase</strong> lewat{" "}
+                  <strong>Vercel Dashboard → Storage → Supabase</strong> (atau isi
+                  Environment Variable <code className="font-mono">DATABASE_URL</code>{" "}
+                  dari proyek Supabase kamu). Tabel database akan dibuat otomatis!
                 </div>
               </div>
             )}
