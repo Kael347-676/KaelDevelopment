@@ -2,13 +2,17 @@ export type LicenseStatus = "active" | "suspended" | "revoked";
 
 export interface AssetLicense {
   id: string;
-  licenseKey: string;
+  licenseKey: string; // Opsional/referensi internal (script tidak wajib pakai key)
+  assetCode: string; // Kode produk, cth: "saweria-system" atau "all" (semua asset)
   assetName: string;
   buyerName: string;
   buyerContact: string;
-  allowedUniverseIds: string[];
-  allowedPlaceIds: string[];
-  allowedCreatorIds: string[];
+  robloxUserId: string; // ID akun Roblox pembeli (utama!)
+  robloxUsername: string; // Username Roblox pembeli (otomatis terisi)
+  allowOwnedCommunities: boolean; // Jika true, map di Community/Group milik akun ini otomatis diizinkan
+  allowedUniverseIds: string[]; // Opsional: batasi ke Universe ID tertentu saja
+  allowedPlaceIds: string[]; // Opsional: batasi ke Place ID tertentu saja
+  allowedCreatorIds: string[]; // Opsional: tambahan ID Group/User lain
   status: LicenseStatus;
   expiresAt: string | null; // ISO date string or null for lifetime
   createdAt: string;
@@ -18,6 +22,9 @@ export interface AssetLicense {
     placeId?: string;
     universeId?: string;
     creatorId?: string;
+    creatorType?: string;
+    ownerUserId?: string;
+    groupName?: string;
     jobId?: string;
   } | null;
   notes: string;
@@ -67,6 +74,9 @@ export interface LicenseVerifyLog {
   placeId: string;
   universeId: string;
   creatorId: string;
+  creatorType?: string;
+  ownerUserId?: string;
+  groupName?: string;
   timestamp: string;
 }
 

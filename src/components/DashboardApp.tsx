@@ -430,7 +430,7 @@ export function DashboardApp() {
                       <thead className="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase text-slate-400">
                         <tr>
                           <th className="px-4 py-3">Status</th>
-                          <th className="px-4 py-3">License Key</th>
+                          <th className="px-4 py-3">Akun / Community</th>
                           <th className="px-4 py-3">Asset</th>
                           <th className="px-4 py-3">Place / Universe / Creator</th>
                           <th className="px-4 py-3">Keterangan</th>

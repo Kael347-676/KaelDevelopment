@@ -32,7 +32,7 @@ export function ScriptsTab({
   const [customDomain, setCustomDomain] = useState(origin);
   const [activeScript, setActiveScript] = useState<
     "license" | "saweria_server" | "saweria_client"
-  >("saweria_server");
+  >("license");
   const [allowInStudio, setAllowInStudio] = useState(true);
   const [copied, setCopied] = useState(false);
 
@@ -41,11 +41,15 @@ export function ScriptsTab({
   const selectedBridge =
     bridges.find((b) => b.id === selectedBridgeId) || bridges[0] || null;
 
-  const effectiveUrl = (customDomain || origin || "https://domain-kamu.vercel.app").trim();
+  const effectiveUrl = (
+    customDomain ||
+    origin ||
+    "https://kael-development.vercel.app"
+  ).trim();
 
   const licenseCode = generateLicenseValidatorLuau({
     baseUrl: effectiveUrl,
-    licenseKey: selectedLicense?.licenseKey || "BLX-XXXX-XXXX-XXXX",
+    assetCode: selectedLicense?.assetCode || "saweria-system",
     assetName: selectedLicense?.assetName || "Asset Roblox Saya",
     allowInStudio,
   });
@@ -71,7 +75,7 @@ export function ScriptsTab({
   const currentMeta =
     activeScript === "license"
       ? {
-          filename: "LicenseValidator.luau",
+          filename: "LicenseValidator.luau (UNIVERSAL — Tanpa Key!)",
           location: "ServerScriptService → ModuleScript bernama LicenseValidator",
         }
       : activeScript === "saweria_server"
@@ -98,8 +102,9 @@ export function ScriptsTab({
           Generator Script Luau untuk Roblox Studio
         </h2>
         <p className="text-xs text-slate-400">
-          Script otomatis terisi dengan URL web, License Key, dan token Saweria Bridge
-          kamu. Tinggal salin lalu tempel ke Roblox Studio!
+          Script Lisensi sekarang <strong>100% Universal tanpa License Key</strong> —
+          cukup pasang sekali di asset kamu, semua pembeli cukup didaftarkan lewat{" "}
+          <strong>ID Akun Roblox</strong> mereka di dashboard!
         </p>
       </div>
 
@@ -107,20 +112,20 @@ export function ScriptsTab({
       <div className="grid gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4 md:grid-cols-3">
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-300">
-            URL Web (Ganti ke domain Vercel saat live)
+            URL Web Live
           </label>
           <input
             type="text"
-            value={customDomain}
+            value={customDomain || origin}
             onChange={(e) => setCustomDomain(e.target.value)}
-            placeholder="https://nama-web-kamu.vercel.app"
+            placeholder="https://kael-development.vercel.app"
             className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white outline-none focus:border-indigo-500"
           />
         </div>
 
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-300">
-            Pilih Lisensi Asset
+            Pilih Produk / Kode Asset
           </label>
           <select
             value={selectedLicense?.id || ""}
@@ -128,11 +133,11 @@ export function ScriptsTab({
             className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
           >
             {licenses.length === 0 ? (
-              <option value="">Belum ada lisensi (pakai contoh)</option>
+              <option value="">Default: saweria-system</option>
             ) : (
               licenses.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.assetName} — {l.buyerName} ({l.licenseKey})
+                  {l.assetName} (kode: {l.assetCode || "all"})
                 </option>
               ))
             )}
@@ -164,6 +169,17 @@ export function ScriptsTab({
       {/* Script tabs */}
       <div className="flex flex-wrap gap-2">
         <button
+          onClick={() => setActiveScript("license")}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
+            activeScript === "license"
+              ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20"
+              : "border border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800"
+          }`}
+        >
+          <FileCode2 className="h-4 w-4" />
+          1. License Validator (Universal / Tanpa Key)
+        </button>
+        <button
           onClick={() => setActiveScript("saweria_server")}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
             activeScript === "saweria_server"
@@ -172,7 +188,7 @@ export function ScriptsTab({
           }`}
         >
           <FileCode2 className="h-4 w-4" />
-          1. Saweria Server Receiver
+          2. Saweria Server Receiver
         </button>
         <button
           onClick={() => setActiveScript("saweria_client")}
@@ -183,18 +199,7 @@ export function ScriptsTab({
           }`}
         >
           <Sparkles className="h-4 w-4" />
-          2. Saweria Notification UI (Client)
-        </button>
-        <button
-          onClick={() => setActiveScript("license")}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-            activeScript === "license"
-              ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20"
-              : "border border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800"
-          }`}
-        >
-          <FileCode2 className="h-4 w-4" />
-          3. License Validator Module
+          3. Saweria Notification UI (Client)
         </button>
       </div>
 
@@ -218,7 +223,8 @@ export function ScriptsTab({
               {currentMeta.filename}
             </p>
             <p className="text-[11px] text-slate-400">
-              Lokasi di Roblox Studio: <span className="text-indigo-300">{currentMeta.location}</span>
+              Lokasi di Roblox Studio:{" "}
+              <span className="text-indigo-300">{currentMeta.location}</span>
             </p>
           </div>
           <button
@@ -250,33 +256,22 @@ export function ScriptsTab({
         </div>
         <ol className="list-decimal space-y-2 pl-5 text-xs leading-relaxed text-slate-300">
           <li>
-            Buka map di <strong>Roblox Studio</strong> → masuk ke{" "}
-            <strong>Game Settings → Security</strong> → aktifkan{" "}
-            <strong className="text-emerald-300">Allow HTTP Requests</strong>.
+            Di <strong>Roblox Studio</strong> → <strong>Game Settings → Security</strong>{" "}
+            → aktifkan <strong className="text-emerald-300">Allow HTTP Requests</strong>.
           </li>
           <li>
-            Untuk <strong>Notifikasi Saweria</strong>: buat <code>Script</code> di{" "}
-            <code>ServerScriptService</code> berisi{" "}
-            <em>Saweria Server Receiver</em>, dan buat <code>LocalScript</code> di{" "}
-            <code>StarterPlayer → StarterPlayerScripts</code> berisi{" "}
-            <em>Saweria Notification UI</em>.
+            Untuk <strong>Lisensi Akun Roblox (Tanpa Key)</strong>: masukkan{" "}
+            <code>LicenseValidator</code> sekali saja ke asset yang kamu jual. Setiap ada
+            pembeli baru, kamu cukup tambahkan <strong>User ID / Username Roblox</strong>{" "}
+            mereka di tab <em>Lisensi Asset</em> — semua map pribadi &amp; map Community
+            milik pembeli itu langsung aktif otomatis!
           </li>
           <li>
-            Buka dashboard <strong>Saweria → Integration → Webhook</strong>, aktifkan
-            Webhook lalu tempel <strong>URL Webhook</strong> dari tab{" "}
-            <em>Saweria Bridge</em>.
-          </li>
-          <li>
-            (Opsional untuk mode Realtime Open Cloud) Buat API Key di{" "}
-            <strong>create.roblox.com → Credentials → API Keys</strong> dengan izin{" "}
-            <code>universe-messaging-service:publish</code>, lalu masukkan ke edit
-            Bridge. Tanpa Open Cloud pun, mode <strong>Polling HttpService</strong>{" "}
-            sudah langsung jalan!
-          </li>
-          <li>
-            Untuk <strong>Lisensi Asset</strong>: masukkan <code>LicenseValidator</code>{" "}
-            sebagai <code>ModuleScript</code> di dalam asset kamu, lalu panggil{" "}
-            <code>LicenseValidator.Verify()</code> saat asset dimulai.
+            Untuk <strong>Notifikasi Saweria</strong>: pasang{" "}
+            <code>SaweriaReceiver</code> di <code>ServerScriptService</code> dan{" "}
+            <code>SaweriaNotificationUI</code> di{" "}
+            <code>StarterPlayer → StarterPlayerScripts</code>, lalu tempel{" "}
+            <strong>URL Webhook</strong> di dashboard Saweria pembeli.
           </li>
         </ol>
       </div>

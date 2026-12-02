@@ -1,6 +1,6 @@
 export interface LicenseScriptOptions {
   baseUrl: string;
-  licenseKey: string;
+  assetCode: string;
   assetName: string;
   allowInStudio?: boolean;
 }
@@ -8,12 +8,20 @@ export interface LicenseScriptOptions {
 export function generateLicenseValidatorLuau(opts: LicenseScriptOptions): string {
   const baseUrl = opts.baseUrl.replace(/\/$/, "");
   const allowStudio = opts.allowInStudio ?? true;
+  const assetCode = (opts.assetCode || "saweria-system").trim().toLowerCase();
 
   return `--[[
-  BloxBridge License Validator
+  BloxBridge Universal License Validator (TANPA LICENSE KEY!)
   Asset: ${opts.assetName || "My Roblox Asset"}
-  Letakkan sebagai ModuleScript di ServerScriptService bernama "LicenseValidator"
-  Pastikan Game Settings -> Security -> Allow HTTP Requests = ON
+  Kode Produk: ${assetCode}
+
+  Cara kerja:
+  - Script ini UNIVERSAL (sama untuk semua pembeli, tidak perlu ganti key per pembeli!)
+  - Otomatis mengecek Akun Roblox pemilik map (game.CreatorId & game.CreatorType)
+  - Jika map ada di dalam Community/Group, server otomatis mengecek apakah
+    OWNER Community tersebut adalah akun pembeli yang terdaftar di dashboard!
+  - Letakkan sebagai ModuleScript di ServerScriptService bernama "LicenseValidator"
+  - Pastikan Game Settings -> Security -> Allow HTTP Requests = ON
 ]]
 
 local HttpService = game:GetService("HttpService")
@@ -21,7 +29,7 @@ local RunService = game:GetService("RunService")
 
 local CONFIG = {
 	VERIFY_URL = "${baseUrl}/api/license/verify",
-	LICENSE_KEY = "${opts.licenseKey || "BLX-XXXX-XXXX-XXXX"}",
+	ASSET_CODE = "${assetCode}", -- Samakan dengan Kode Produk di dashboard (atau "all" di dashboard untuk semua asset)
 	ALLOW_IN_STUDIO = ${allowStudio ? "true" : "false"},
 	FAIL_OPEN_ON_NETWORK_ERROR = false, -- Ubah ke true jika tidak ingin mematikan asset saat server web down
 }
@@ -34,11 +42,14 @@ function LicenseValidator.Verify(): (boolean, string)
 		return true, "Studio Bypass"
 	end
 
+	local creatorType = if game.CreatorType == Enum.CreatorType.Group then "Group" else "User"
+
 	local payload = {
-		licenseKey = CONFIG.LICENSE_KEY,
-		placeId = tostring(game.PlaceId),
-		universeId = tostring(game.GameId),
+		assetCode = CONFIG.ASSET_CODE,
 		creatorId = tostring(game.CreatorId),
+		creatorType = creatorType,
+		universeId = tostring(game.GameId),
+		placeId = tostring(game.PlaceId),
 		jobId = tostring(game.JobId),
 	}
 
@@ -70,15 +81,15 @@ function LicenseValidator.Verify(): (boolean, string)
 	end
 
 	if data.valid == true then
-		print(("[BloxBridge License] Lisensi VALID untuk asset '%s' (%s)"):format(
-			tostring(data.assetName or "Asset"),
-			tostring(data.buyerName or "Licensed")
+		print(("[BloxBridge License] VALID — %s (%s)"):format(
+			tostring(data.assetName or CONFIG.ASSET_CODE),
+			tostring(data.reason or "OK")
 		))
 		return true, tostring(data.reason or "Valid")
 	end
 
-	warn("[BloxBridge License] LISENSI DITOLAK:", tostring(data.reason or "Invalid license"))
-	return false, tostring(data.reason or "Lisensi tidak valid")
+	warn("[BloxBridge License] LISENSI DITOLAK:", tostring(data.reason or "Akun tidak terdaftar"))
+	return false, tostring(data.reason or "Akun Roblox tidak memiliki lisensi asset ini")
 end
 
 -- Contoh pemakaian di Script utama asset kamu:

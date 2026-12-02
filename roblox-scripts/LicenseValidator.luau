@@ -1,15 +1,19 @@
 --[[
-  BloxBridge License Validator
-  Letakkan sebagai ModuleScript di ServerScriptService bernama "LicenseValidator"
-  Pastikan Game Settings -> Security -> Allow HTTP Requests = ON
+  BloxBridge Universal License Validator (TANPA LICENSE KEY!)
+  - Script ini UNIVERSAL (sama untuk semua pembeli, tidak perlu edit key per pembeli)
+  - Otomatis mengecek Akun Roblox pemilik map (game.CreatorId & game.CreatorType)
+  - Jika map ada di Community/Group, server otomatis cek ke Roblox API apakah
+    OWNER Community tersebut adalah akun Roblox pembeli yang terdaftar!
+  - Letakkan sebagai ModuleScript di ServerScriptService bernama "LicenseValidator"
+  - Pastikan Game Settings -> Security -> Allow HTTP Requests = ON
 ]]
 
 local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 
 local CONFIG = {
-	VERIFY_URL = "https://DOMAIN-KAMU.vercel.app/api/license/verify",
-	LICENSE_KEY = "BLX-XXXX-XXXX-XXXX",
+	VERIFY_URL = "https://kael-development.vercel.app/api/license/verify",
+	ASSET_CODE = "saweria-system", -- Samakan dengan Kode Produk di dashboard
 	ALLOW_IN_STUDIO = true,
 	FAIL_OPEN_ON_NETWORK_ERROR = false,
 }
@@ -22,11 +26,14 @@ function LicenseValidator.Verify(): (boolean, string)
 		return true, "Studio Bypass"
 	end
 
+	local creatorType = if game.CreatorType == Enum.CreatorType.Group then "Group" else "User"
+
 	local payload = {
-		licenseKey = CONFIG.LICENSE_KEY,
-		placeId = tostring(game.PlaceId),
-		universeId = tostring(game.GameId),
+		assetCode = CONFIG.ASSET_CODE,
 		creatorId = tostring(game.CreatorId),
+		creatorType = creatorType,
+		universeId = tostring(game.GameId),
+		placeId = tostring(game.PlaceId),
 		jobId = tostring(game.JobId),
 	}
 
@@ -58,12 +65,15 @@ function LicenseValidator.Verify(): (boolean, string)
 	end
 
 	if data.valid == true then
-		print(("[BloxBridge License] VALID untuk '%s'"):format(tostring(data.assetName or "Asset")))
+		print(("[BloxBridge License] VALID — %s (%s)"):format(
+			tostring(data.assetName or CONFIG.ASSET_CODE),
+			tostring(data.reason or "OK")
+		))
 		return true, tostring(data.reason or "Valid")
 	end
 
-	warn("[BloxBridge License] DITOLAK:", tostring(data.reason or "Invalid license"))
-	return false, tostring(data.reason or "Lisensi tidak valid")
+	warn("[BloxBridge License] DITOLAK:", tostring(data.reason or "Akun tidak terdaftar"))
+	return false, tostring(data.reason or "Akun Roblox tidak memiliki lisensi")
 end
 
 return LicenseValidator

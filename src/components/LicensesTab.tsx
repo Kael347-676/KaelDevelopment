@@ -3,10 +3,9 @@
 import { useState } from "react";
 import {
   Plus,
-  Copy,
-  Check,
   Search,
-  KeyRound,
+  UserCheck,
+  Users,
   Trash2,
   Ban,
   PlayCircle,
@@ -14,6 +13,8 @@ import {
   Code2,
   Edit3,
   X,
+  Loader2,
+  CheckCircle2,
 } from "lucide-react";
 import type { AssetLicense, LicenseStatus } from "@/lib/types";
 
@@ -24,12 +25,15 @@ interface LicensesTabProps {
 }
 
 const emptyForm = {
-  assetName: "",
+  robloxUserId: "",
+  robloxUsername: "",
   buyerName: "",
   buyerContact: "",
+  assetName: "",
+  assetCode: "saweria-system",
+  allowOwnedCommunities: true,
   allowedUniverseIds: "",
   allowedPlaceIds: "",
-  allowedCreatorIds: "",
   expiresAt: "",
   notes: "",
 };
@@ -46,17 +50,20 @@ export function LicensesTab({
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupInfo, setLookupInfo] = useState<string | null>(null);
 
   const filtered = licenses.filter((l) => {
     const q = search.toLowerCase();
     const matchText =
       !q ||
       l.assetName.toLowerCase().includes(q) ||
+      (l.assetCode || "").toLowerCase().includes(q) ||
       l.buyerName.toLowerCase().includes(q) ||
-      l.licenseKey.toLowerCase().includes(q) ||
-      l.allowedPlaceIds.join(",").includes(q) ||
-      l.allowedUniverseIds.join(",").includes(q);
+      (l.robloxUserId || "").includes(q) ||
+      (l.robloxUsername || "").toLowerCase().includes(q) ||
+      l.allowedUniverseIds.join(",").includes(q) ||
+      l.allowedPlaceIds.join(",").includes(q);
     const matchStatus = statusFilter === "all" || l.status === statusFilter;
     return matchText && matchStatus;
   });
@@ -65,23 +72,63 @@ export function LicensesTab({
     setEditingId(null);
     setForm(emptyForm);
     setError("");
+    setLookupInfo(null);
     setShowModal(true);
   }
 
   function openEdit(lic: AssetLicense) {
     setEditingId(lic.id);
     setForm({
-      assetName: lic.assetName,
+      robloxUserId: lic.robloxUserId || "",
+      robloxUsername: lic.robloxUsername || "",
       buyerName: lic.buyerName,
       buyerContact: lic.buyerContact || "",
+      assetName: lic.assetName,
+      assetCode: lic.assetCode || "all",
+      allowOwnedCommunities: lic.allowOwnedCommunities !== false,
       allowedUniverseIds: lic.allowedUniverseIds.join(", "),
       allowedPlaceIds: lic.allowedPlaceIds.join(", "),
-      allowedCreatorIds: lic.allowedCreatorIds.join(", "),
       expiresAt: lic.expiresAt ? lic.expiresAt.slice(0, 10) : "",
       notes: lic.notes || "",
     });
     setError("");
+    setLookupInfo(
+      lic.robloxUsername
+        ? `Terverifikasi: @${lic.robloxUsername} (ID: ${lic.robloxUserId})`
+        : null
+    );
     setShowModal(true);
+  }
+
+  async function handleLookupRoblox() {
+    const q = form.robloxUserId.trim();
+    if (!q) return;
+    setLookingUp(true);
+    setLookupInfo(null);
+    setError("");
+    try {
+      const res = await fetch(
+        `/api/admin/roblox-user?q=${encodeURIComponent(q)}`
+      );
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setError(data.error || "Akun Roblox tidak ditemukan.");
+      } else {
+        setForm((prev) => ({
+          ...prev,
+          robloxUserId: data.user.userId,
+          robloxUsername: data.user.username,
+          buyerName: prev.buyerName || data.user.displayName || data.user.username,
+        }));
+        setLookupInfo(
+          `Ditemukan: ${data.user.displayName} (@${data.user.username}) • ID ${data.user.userId}`
+        );
+      }
+    } catch {
+      setError("Gagal mengecek akun Roblox.");
+    } finally {
+      setLookingUp(false);
+    }
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -99,7 +146,9 @@ export function LicensesTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
-          expiresAt: form.expiresAt ? new Date(`${form.expiresAt}T23:59:59`).toISOString() : "",
+          expiresAt: form.expiresAt
+            ? new Date(`${form.expiresAt}T23:59:59`).toISOString()
+            : "",
         }),
       });
       const data = await res.json();
@@ -126,16 +175,10 @@ export function LicensesTab({
     await onRefresh();
   }
 
-  async function handleDelete(id: string, key: string) {
-    if (!confirm(`Hapus lisensi ${key} secara permanen?`)) return;
+  async function handleDelete(id: string, label: string) {
+    if (!confirm(`Hapus lisensi milik ${label} secara permanen?`)) return;
     await fetch(`/api/admin/licenses/${id}`, { method: "DELETE" });
     await onRefresh();
-  }
-
-  function copyKey(id: string, key: string) {
-    navigator.clipboard.writeText(key);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1800);
   }
 
   function statusBadge(status: LicenseStatus, expiresAt: string | null) {
@@ -173,10 +216,12 @@ export function LicensesTab({
       {/* Header bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-bold text-white">Lisensi Asset Roblox</h2>
+          <h2 className="text-lg font-bold text-white">
+            Lisensi Asset Roblox (Berbasis Akun Roblox — Tanpa Key!)
+          </h2>
           <p className="text-xs text-slate-400">
-            Kelola license key pembeli, kunci ke Place ID / Universe ID / Creator ID,
-            dan pantau pengecekan script.
+            Cukup masukkan <strong>Roblox User ID / Username</strong> pembeli — otomatis
+            berlaku di semua map pribadi &amp; Community/Group miliknya sendiri!
           </p>
         </div>
         <button
@@ -184,7 +229,7 @@ export function LicensesTab({
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500"
         >
           <Plus className="h-4 w-4" />
-          Buat Lisensi Baru
+          Tambah Akun Berlisensi
         </button>
       </div>
 
@@ -196,7 +241,7 @@ export function LicensesTab({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama asset, pembeli, license key, atau Place/Universe ID..."
+            placeholder="Cari username / Roblox User ID, nama asset, kode produk, atau Universe ID..."
             className="w-full rounded-xl border border-slate-800 bg-slate-900/70 py-2 pr-4 pl-10 text-sm text-white placeholder-slate-500 outline-none focus:border-indigo-500"
           />
         </div>
@@ -215,13 +260,13 @@ export function LicensesTab({
       {/* List */}
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-10 text-center">
-          <KeyRound className="mx-auto mb-3 h-10 w-10 text-slate-600" />
+          <UserCheck className="mx-auto mb-3 h-10 w-10 text-slate-600" />
           <p className="text-sm font-medium text-slate-300">
-            Belum ada lisensi yang cocok.
+            Belum ada akun berlisensi.
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Klik &ldquo;Buat Lisensi Baru&rdquo; untuk membuat license key pertama untuk asset
-            Roblox kamu.
+            Klik &ldquo;Tambah Akun Berlisensi&rdquo; lalu masukkan ID Roblox atau
+            Username pembeli — tanpa perlu membuat License Key!
           </p>
         </div>
       ) : (
@@ -232,10 +277,13 @@ export function LicensesTab({
               className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-5 transition hover:border-slate-700"
             >
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base font-bold text-white">{lic.assetName}</h3>
                     {statusBadge(lic.status, lic.expiresAt)}
+                    <span className="rounded-md bg-indigo-500/15 px-2 py-0.5 font-mono text-[11px] text-indigo-300">
+                      kode: {lic.assetCode || "all"}
+                    </span>
                     <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
                       {lic.expiresAt
                         ? `Exp: ${new Date(lic.expiresAt).toLocaleDateString("id-ID")}`
@@ -243,25 +291,38 @@ export function LicensesTab({
                     </span>
                   </div>
 
-                  {/* License Key box */}
+                  {/* Roblox Account Pill */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <code className="rounded-lg border border-indigo-500/25 bg-indigo-500/10 px-3 py-1 font-mono text-xs font-semibold tracking-wider text-indigo-200">
-                      {lic.licenseKey}
-                    </code>
-                    <button
-                      onClick={() => copyKey(lic.id, lic.licenseKey)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition hover:bg-slate-700 hover:text-white"
-                    >
-                      {copiedId === lic.id ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" /> Tersalin
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" /> Salin Key
-                        </>
-                      )}
-                    </button>
+                    {lic.robloxUserId ? (
+                      <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-200">
+                        <UserCheck className="h-3.5 w-3.5 text-emerald-400" />
+                        <span className="font-semibold">
+                          {lic.robloxUsername ? `@${lic.robloxUsername}` : lic.buyerName}
+                        </span>
+                        <span className="font-mono text-emerald-300/90">
+                          (ID: {lic.robloxUserId})
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs text-slate-300">
+                        Mode Khusus Universe/Place ID
+                      </div>
+                    )}
+
+                    {lic.robloxUserId && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium ${
+                          lic.allowOwnedCommunities !== false
+                            ? "border border-indigo-500/25 bg-indigo-500/10 text-indigo-200"
+                            : "border border-slate-800 bg-slate-950 text-slate-400"
+                        }`}
+                      >
+                        <Users className="h-3.5 w-3.5" />
+                        {lic.allowOwnedCommunities !== false
+                          ? "Semua Map + Community Sendiri"
+                          : "Hanya Map Pribadi"}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-400">
@@ -276,41 +337,39 @@ export function LicensesTab({
                     </span>
                     {lic.lastVerifiedAt && (
                       <span>
-                        Terakhir dicek:{" "}
+                        Terakhir aktif:{" "}
                         <strong className="text-slate-200">
                           {new Date(lic.lastVerifiedAt).toLocaleString("id-ID")}
                         </strong>
+                        {lic.lastGameInfo?.groupName
+                          ? ` • Community "${lic.lastGameInfo.groupName}"`
+                          : ""}
                       </span>
                     )}
                   </div>
 
-                  {/* Whitelist IDs */}
-                  <div className="flex flex-wrap gap-2 pt-1 text-[11px]">
-                    <span className="rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-slate-300">
-                      Universe ID:{" "}
-                      <span className="font-mono text-indigo-300">
-                        {lic.allowedUniverseIds.length > 0
-                          ? lic.allowedUniverseIds.join(", ")
-                          : "Bebas"}
-                      </span>
-                    </span>
-                    <span className="rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-slate-300">
-                      Place ID:{" "}
-                      <span className="font-mono text-indigo-300">
-                        {lic.allowedPlaceIds.length > 0
-                          ? lic.allowedPlaceIds.join(", ")
-                          : "Bebas"}
-                      </span>
-                    </span>
-                    <span className="rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-slate-300">
-                      Creator ID:{" "}
-                      <span className="font-mono text-indigo-300">
-                        {lic.allowedCreatorIds.length > 0
-                          ? lic.allowedCreatorIds.join(", ")
-                          : "Bebas"}
-                      </span>
-                    </span>
-                  </div>
+                  {/* Optional Universe/Place constraints */}
+                  {(lic.allowedUniverseIds.length > 0 ||
+                    lic.allowedPlaceIds.length > 0) && (
+                    <div className="flex flex-wrap gap-2 pt-0.5 text-[11px]">
+                      {lic.allowedUniverseIds.length > 0 && (
+                        <span className="rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-slate-300">
+                          Khusus Universe ID:{" "}
+                          <span className="font-mono text-indigo-300">
+                            {lic.allowedUniverseIds.join(", ")}
+                          </span>
+                        </span>
+                      )}
+                      {lic.allowedPlaceIds.length > 0 && (
+                        <span className="rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-slate-300">
+                          Khusus Place ID:{" "}
+                          <span className="font-mono text-indigo-300">
+                            {lic.allowedPlaceIds.join(", ")}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {lic.notes && (
                     <p className="text-xs italic text-slate-500">
@@ -326,12 +385,11 @@ export function LicensesTab({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/20"
                   >
                     <Code2 className="h-3.5 w-3.5" />
-                    Script Luau
+                    Script Universal
                   </button>
                   <button
                     onClick={() => openEdit(lic)}
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs text-slate-200 transition hover:bg-slate-700"
-                    title="Edit Lisensi"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                     Edit
@@ -363,7 +421,14 @@ export function LicensesTab({
                     </>
                   )}
                   <button
-                    onClick={() => handleDelete(lic.id, lic.licenseKey)}
+                    onClick={() =>
+                      handleDelete(
+                        lic.id,
+                        lic.robloxUsername
+                          ? `@${lic.robloxUsername}`
+                          : lic.buyerName
+                      )
+                    }
                     className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-400 transition hover:border-rose-500/40 hover:text-rose-400"
                     title="Hapus Permanen"
                   >
@@ -382,7 +447,9 @@ export function LicensesTab({
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-base font-bold text-white">
-                {editingId ? "Edit Lisensi Asset" : "Buat Lisensi Asset Baru"}
+                {editingId
+                  ? "Edit Lisensi Akun Roblox"
+                  : "Tambah Akun Roblox Berlisensi"}
               </h3>
               <button
                 onClick={() => setShowModal(false)}
@@ -393,6 +460,66 @@ export function LicensesTab({
             </div>
 
             <form onSubmit={handleSave} className="space-y-4">
+              {/* Primary: Roblox User ID / Username */}
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5 space-y-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-emerald-300">
+                    Roblox User ID atau Username Pembeli *
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={form.robloxUserId}
+                      onChange={(e) =>
+                        setForm({ ...form, robloxUserId: e.target.value })
+                      }
+                      placeholder="cth: 123456789 atau UsernameRoblox"
+                      className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white outline-none focus:border-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleLookupRoblox}
+                      disabled={lookingUp || !form.robloxUserId.trim()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                    >
+                      {lookingUp ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <UserCheck className="h-3.5 w-3.5" />
+                      )}
+                      Cek Akun
+                    </button>
+                  </div>
+                  {lookupInfo && (
+                    <p className="mt-1.5 flex items-center gap-1 text-[11px] text-emerald-300">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      {lookupInfo}
+                    </p>
+                  )}
+                </div>
+
+                <label className="flex items-start gap-2.5 text-xs text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.allowOwnedCommunities}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        allowOwnedCommunities: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 rounded border-slate-600 bg-slate-900"
+                  />
+                  <span>
+                    <strong>Izinkan Community / Group milik sendiri</strong>
+                    <span className="block text-[11px] text-slate-400">
+                      Jika pembeli memasang asset di map Community, server otomatis cek ke
+                      Roblox apakah Owner Community tersebut benar akun pembeli ini.
+                    </span>
+                  </span>
+                </label>
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-300">
@@ -403,21 +530,20 @@ export function LicensesTab({
                     required
                     value={form.assetName}
                     onChange={(e) => setForm({ ...form, assetName: e.target.value })}
-                    placeholder="cth: Saweria Board Pro v2"
+                    placeholder="cth: Saweria System Pro"
                     className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Nama Pembeli *
+                    Kode Produk (untuk Script)
                   </label>
                   <input
                     type="text"
-                    required
-                    value={form.buyerName}
-                    onChange={(e) => setForm({ ...form, buyerName: e.target.value })}
-                    placeholder="cth: RakaDev / @rakadev"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500"
+                    value={form.assetCode}
+                    onChange={(e) => setForm({ ...form, assetCode: e.target.value })}
+                    placeholder="cth: saweria-system (atau all)"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>
@@ -425,7 +551,19 @@ export function LicensesTab({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Kontak Pembeli (Opsional)
+                    Nama Pembeli (otomatis jika cek akun)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.buyerName}
+                    onChange={(e) => setForm({ ...form, buyerName: e.target.value })}
+                    placeholder="cth: RakaDev"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-300">
+                    Kontak (Discord / WA)
                   </label>
                   <input
                     type="text"
@@ -433,68 +571,58 @@ export function LicensesTab({
                     onChange={(e) =>
                       setForm({ ...form, buyerContact: e.target.value })
                     }
-                    placeholder="Discord / WhatsApp"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Tanggal Kadaluarsa (Kosong = Lifetime)
-                  </label>
-                  <input
-                    type="date"
-                    value={form.expiresAt}
-                    onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
+                    placeholder="Opsional"
                     className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3">
-                <p className="text-xs font-semibold text-indigo-300">
-                  Penguncian Map Roblox (Kosongkan jika bebas di map mana saja)
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-300">
+                  Masa Berlaku (Kosongkan = Lifetime)
+                </label>
+                <input
+                  type="date"
+                  value={form.expiresAt}
+                  onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2.5">
+                <p className="text-[11px] font-semibold text-slate-400">
+                  Batasan Map Tambahan — OPSIONAL (biarkan kosong agar berlaku di SEMUA map
+                  pembeli!)
                 </p>
-                <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">
-                    Allowed Universe IDs (pisahkan dengan koma)
-                  </label>
-                  <input
-                    type="text"
-                    value={form.allowedUniverseIds}
-                    onChange={(e) =>
-                      setForm({ ...form, allowedUniverseIds: e.target.value })
-                    }
-                    placeholder="cth: 5123456789, 5987654321"
-                    className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 font-mono text-xs text-white outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">
-                    Allowed Place IDs (pisahkan dengan koma)
-                  </label>
-                  <input
-                    type="text"
-                    value={form.allowedPlaceIds}
-                    onChange={(e) =>
-                      setForm({ ...form, allowedPlaceIds: e.target.value })
-                    }
-                    placeholder="cth: 12345678901"
-                    className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 font-mono text-xs text-white outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] text-slate-400">
-                    Allowed Creator / Group IDs (pisahkan dengan koma)
-                  </label>
-                  <input
-                    type="text"
-                    value={form.allowedCreatorIds}
-                    onChange={(e) =>
-                      setForm({ ...form, allowedCreatorIds: e.target.value })
-                    }
-                    placeholder="cth: 34567890"
-                    className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 font-mono text-xs text-white outline-none focus:border-indigo-500"
-                  />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">
+                      Khusus Universe ID
+                    </label>
+                    <input
+                      type="text"
+                      value={form.allowedUniverseIds}
+                      onChange={(e) =>
+                        setForm({ ...form, allowedUniverseIds: e.target.value })
+                      }
+                      placeholder="Kosong = semua map"
+                      className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 font-mono text-xs text-white outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-slate-400">
+                      Khusus Place ID
+                    </label>
+                    <input
+                      type="text"
+                      value={form.allowedPlaceIds}
+                      onChange={(e) =>
+                        setForm({ ...form, allowedPlaceIds: e.target.value })
+                      }
+                      placeholder="Kosong = semua map"
+                      className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 font-mono text-xs text-white outline-none focus:border-indigo-500"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -534,7 +662,7 @@ export function LicensesTab({
                     ? "Menyimpan..."
                     : editingId
                     ? "Simpan Perubahan"
-                    : "Generate Lisensi"}
+                    : "Aktifkan Lisensi Akun"}
                 </button>
               </div>
             </form>
